@@ -289,12 +289,16 @@ class _PhoneChip extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-          decoration: BoxDecoration(color: NagawColors.blanc, borderRadius: BorderRadius.circular(22)),
-          child: Text(
-            displayPhone(phone, countryCode: AppConfig.defaultCountryCode),
-            style: NagawText.bodyStrong(),
+        Flexible(
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            decoration: BoxDecoration(color: NagawColors.blanc, borderRadius: BorderRadius.circular(22)),
+            child: Text(
+              displayPhone(phone, countryCode: AppConfig.defaultCountryCode),
+              style: NagawText.bodyStrong(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ),
         const SizedBox(width: 4),
