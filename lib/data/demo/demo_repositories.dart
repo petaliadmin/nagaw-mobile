@@ -254,10 +254,13 @@ class DemoCustomersRepository implements CustomersRepository {
 }
 
 class DemoSalesRepository implements SalesRepository {
-  DemoSalesRepository({this.catalog, this.customers});
+  DemoSalesRepository({this.catalog, this.customers, this.latency = const Duration(milliseconds: 300)});
 
   final DemoCatalogRepository? catalog;
   final DemoCustomersRepository? customers;
+
+  /// Attente simulée d'un enregistrement (zéro dans les tests).
+  final Duration latency;
 
   /// (vente, motif d'annulation ou null)
   final List<(Sale, String?)> _sales = [];
@@ -271,7 +274,7 @@ class DemoSalesRepository implements SalesRepository {
     int? cashReceived,
     Customer? customer,
   }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (latency > Duration.zero) await Future<void>.delayed(latency);
     final sale = Sale(
       id: '${_nextId++}',
       lines: List.unmodifiable(lines),

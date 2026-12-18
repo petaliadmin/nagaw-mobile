@@ -17,7 +17,7 @@ import 'package:nagaw/features/stock/stock_screen.dart';
 /// Les animations en boucle empêchent `pumpAndSettle` : on avance l'horloge.
 class _Demo {
   _Demo() {
-    sales = DemoSalesRepository(catalog: catalog, customers: customers);
+    sales = DemoSalesRepository(catalog: catalog, customers: customers, latency: Duration.zero);
     reports = DemoReportsRepository(sales: sales);
     invoices = DemoInvoicesRepository(sales: sales);
   }
