@@ -11,6 +11,9 @@ abstract interface class AuthRepository {
   /// Ouvre la session. Lève [AuthException] si le code est faux, le
   /// numéro bloqué, ou si le compte n'a aucune boutique.
   Future<Seller> signIn({required String phone, required String pin});
+
+  /// Travaille désormais dans [shop] (mémorisée pour les prochaines connexions).
+  Future<Seller> switchShop(Seller seller, Shop shop);
 }
 
 abstract interface class CatalogRepository {

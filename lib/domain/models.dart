@@ -4,12 +4,23 @@ library;
 /// Rôles de l'API (`owner`, `admin`, `member`, `viewer`) vus par la caisse.
 enum SellerRole { vendeur, gerant, proprietaire }
 
+/// Une boutique (organisation) du compte, avec le rôle qu'on y a.
+class Shop {
+  const Shop({required this.id, required this.name, required this.role});
+
+  final String id;
+  final String name;
+  final SellerRole role;
+}
+
 class Seller {
   const Seller({
     required this.id,
     required this.displayName,
     required this.role,
     required this.shopName,
+    this.shopId,
+    this.shops = const [],
     this.phone,
   });
 
@@ -17,7 +28,21 @@ class Seller {
   final String displayName;
   final SellerRole role;
   final String shopName;
+  final String? shopId;
+
+  /// Toutes les boutiques actives du compte (plusieurs : on peut changer).
+  final List<Shop> shops;
   final String? phone;
+
+  Seller inShop(Shop shop) => Seller(
+        id: id,
+        displayName: displayName,
+        role: shop.role,
+        shopName: shop.name,
+        shopId: shop.id,
+        shops: shops,
+        phone: phone,
+      );
 
   String get firstName => displayName.trim().split(RegExp(r'\s+')).first;
 

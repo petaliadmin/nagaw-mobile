@@ -60,6 +60,63 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) await _refresh();
   }
 
+  Future<void> _chooseShop() async {
+    final scope = AppScope.of(context);
+    final seller = scope.session.seller;
+    if (seller == null) return;
+    final picked = await showModalBottomSheet<Shop>(
+      context: context,
+      backgroundColor: NagawColors.nuage,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Choisir la boutique', style: NagawText.h2),
+              const SizedBox(height: 12),
+              for (final shop in seller.shops)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Material(
+                    color: NagawColors.blanc,
+                    borderRadius: NagawRadius.tile,
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      minVerticalPadding: 14,
+                      selected: shop.id == seller.shopId,
+                      selectedColor: NagawColors.indigo,
+                      title: Text(shop.name, style: NagawText.bodyStrong()),
+                      subtitle: Text(_roleLabel(shop.role), style: NagawText.small()),
+                      trailing: shop.id == seller.shopId
+                          ? const NagawIcon(NagawGlyph.valider, color: NagawColors.indigo, semanticLabel: 'Boutique actuelle')
+                          : null,
+                      onTap: () => Navigator.of(context).pop(shop),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null || picked.id == seller.shopId || !mounted) return;
+    final next = await scope.auth.switchShop(seller, picked);
+    if (!mounted) return;
+    scope.cart.clear();
+    scope.session.signIn(next);
+    setState(() {});
+    await _refresh();
+  }
+
+  static String _roleLabel(SellerRole role) => switch (role) {
+        SellerRole.proprietaire => 'Propriétaire',
+        SellerRole.gerant => 'Gérant',
+        SellerRole.vendeur => 'Vendeur',
+      };
+
   Future<void> _account() async {
     final scope = AppScope.of(context);
     final seller = scope.session.seller;
@@ -115,7 +172,13 @@ class _HomeScreenState extends State<HomeScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
                 children: [
-                  FadeUp(child: _Header(seller: seller, onAccount: _account)),
+                  FadeUp(
+                    child: _Header(
+                      seller: seller,
+                      onAccount: _account,
+                      onShop: (seller?.shops.length ?? 0) > 1 ? _chooseShop : null,
+                    ),
+                  ),
                   const SizedBox(height: 16),
                   FadeUp(
                     index: 1,
@@ -203,10 +266,13 @@ class _HomeData {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.seller, required this.onAccount});
+  const _Header({required this.seller, required this.onAccount, this.onShop});
 
   final Seller? seller;
   final VoidCallback onAccount;
+
+  /// Non nul quand le compte a plusieurs boutiques.
+  final VoidCallback? onShop;
 
   @override
   Widget build(BuildContext context) {
@@ -219,7 +285,39 @@ class _Header extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('nagaw', style: NagawText.display(21)),
-              Text(seller?.shopName ?? '', style: NagawText.small(), maxLines: 1, overflow: TextOverflow.ellipsis),
+              if (onShop == null)
+                Text(seller?.shopName ?? '', style: NagawText.small(), maxLines: 1, overflow: TextOverflow.ellipsis)
+              else
+                Semantics(
+                  button: true,
+                  label: 'Boutique : ${seller?.shopName ?? ''}. Changer de boutique',
+                  excludeSemantics: true,
+                  child: InkWell(
+                    onTap: onShop,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              seller?.shopName ?? '',
+                              style: NagawText.smallStrong(color: NagawColors.indigo),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          const RotatedBox(
+                            quarterTurns: 1,
+                            child: NagawIcon(NagawGlyph.suivant, size: 14, color: NagawColors.indigo),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

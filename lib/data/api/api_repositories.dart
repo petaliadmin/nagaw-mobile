@@ -10,6 +10,7 @@ import 'api_client.dart';
 /// Les jetons restent en mémoire : la caisse redemande le code à chaque lancement.
 
 const _phoneKey = 'nagaw.phone';
+const _shopKey = 'nagaw.shop';
 
 class ApiAuthRepository implements AuthRepository {
   ApiAuthRepository(this._api);
@@ -42,27 +43,45 @@ class ApiAuthRepository implements AuthRepository {
         _api.accessToken = null;
         throw const AuthException('Ce compte n\'a pas encore de boutique. Créez-la sur le site Nagaw.');
       }
-      // Première boutique active. Le choix entre plusieurs boutiques viendra ensuite.
-      final org = orgs.first;
-      _api.organizationId = org['id'] as String;
-      await (await SharedPreferences.getInstance()).setString(_phoneKey, phone);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_phoneKey, phone);
+
+      final shops = [
+        for (final o in orgs)
+          Shop(id: o['id'] as String, name: (o['name'] as String?) ?? 'Ma boutique', role: _role(o['role'])),
+      ];
+      // La dernière boutique utilisée sur ce téléphone, sinon la première.
+      final lastId = prefs.getString(_shopKey);
+      final shop = shops.firstWhere((x) => x.id == lastId, orElse: () => shops.first);
+      _api.organizationId = shop.id;
 
       final name = (me['displayName'] as String?)?.trim();
       return Seller(
         id: me['id'] as String,
         displayName: name == null || name.isEmpty ? displayPhone(phone, countryCode: AppConfig.defaultCountryCode) : name,
-        role: switch (org['role']) {
-          'owner' => SellerRole.proprietaire,
-          'admin' => SellerRole.gerant,
-          _ => SellerRole.vendeur,
-        },
-        shopName: (org['name'] as String?) ?? 'Ma boutique',
+        role: shop.role,
+        shopName: shop.name,
+        shopId: shop.id,
+        shops: shops,
         phone: phone,
       );
     } on ApiException catch (e) {
       _api.accessToken = null;
       throw AuthException(e.code == 'INVALID_CREDENTIALS' ? 'Numéro ou code incorrect.' : e.message);
     }
+  }
+
+  static SellerRole _role(Object? role) => switch (role) {
+        'owner' => SellerRole.proprietaire,
+        'admin' => SellerRole.gerant,
+        _ => SellerRole.vendeur,
+      };
+
+  @override
+  Future<Seller> switchShop(Seller seller, Shop shop) async {
+    _api.organizationId = shop.id;
+    await (await SharedPreferences.getInstance()).setString(_shopKey, shop.id);
+    return seller.inShop(shop);
   }
 }
 

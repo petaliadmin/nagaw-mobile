@@ -24,9 +24,17 @@ class DemoAuthRepository implements AuthRepository {
       displayName: 'Awa Diop',
       role: SellerRole.gerant,
       shopName: 'Boutique de démonstration',
+      shopId: 'shop-1',
+      shops: [
+        Shop(id: 'shop-1', name: 'Boutique de démonstration', role: SellerRole.gerant),
+        Shop(id: 'shop-2', name: 'Dépôt de démonstration', role: SellerRole.vendeur),
+      ],
       phone: demoPhone,
     );
   }
+
+  @override
+  Future<Seller> switchShop(Seller seller, Shop shop) async => seller.inShop(shop);
 }
 
 class DemoCatalogRepository implements CatalogRepository {

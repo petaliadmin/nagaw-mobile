@@ -7,6 +7,7 @@ import 'package:nagaw/data/api/api_client.dart';
 import 'package:nagaw/data/api/api_repositories.dart';
 import 'package:nagaw/domain/models.dart';
 import 'package:nagaw/domain/repositories.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Branchement sur l'API Nagaw, contre un faux serveur : chemins, en-têtes,
 /// corps envoyés et lecture des réponses (formats de `packages/shared`).
@@ -113,6 +114,61 @@ void main() {
         customer: const Customer(id: 'c-1', name: 'Moussa', phone: '221770000001'),
       ),
       throwsA(isA<BusinessException>().having((e) => e.message, 'message', 'Plafond de crédit dépassé.')),
+    );
+  });
+
+  test('connexion : reprend la dernière boutique utilisée sur le téléphone', () async {
+    SharedPreferences.setMockInitialValues({'nagaw.shop': 'org-2'});
+    final calls = <String>[];
+    final api = ApiClient(
+      baseUrl: 'https://api.test',
+      httpClient: MockClient((req) async {
+        calls.add('${req.method} ${req.url.path}');
+        if (req.url.path.endsWith('/auth/phone/sign-in')) {
+          expect(jsonDecode(req.body), {'phone': '221771234567', 'pin': '2468'});
+          return json({'accessToken': 'jeton', 'refreshToken': 'r', 'expiresIn': 3600});
+        }
+        expect(req.headers['Authorization'], 'Bearer jeton');
+        return json({
+          'id': 'u-1',
+          'displayName': 'Awa Diop',
+          'organizations': [
+            {'id': 'org-1', 'name': 'Boutique Médina', 'role': 'owner', 'status': 'active'},
+            {'id': 'org-2', 'name': 'Dépôt Pikine', 'role': 'member', 'status': 'active'},
+            {'id': 'org-3', 'name': 'Ancienne', 'role': 'owner', 'status': 'suspended'},
+          ],
+        });
+      }),
+    );
+
+    final repo = ApiAuthRepository(api);
+    final seller = await repo.signIn(phone: '221771234567', pin: '2468');
+
+    expect(calls, ['POST /api/v1/auth/phone/sign-in', 'GET /api/v1/me']);
+    expect(seller.shops.map((s) => s.name), ['Boutique Médina', 'Dépôt Pikine']);
+    expect(seller.shopName, 'Dépôt Pikine');
+    expect(seller.role, SellerRole.vendeur);
+    expect(seller.canManageCatalog, isFalse);
+    expect(api.organizationId, 'org-2');
+    expect(await repo.savedPhone(), '221771234567');
+
+    final owner = await repo.switchShop(seller, seller.shops.first);
+    expect(owner.role, SellerRole.proprietaire);
+    expect(api.organizationId, 'org-1');
+    expect((await SharedPreferences.getInstance()).getString('nagaw.shop'), 'org-1');
+  });
+
+  test('connexion refusée : message en français', () async {
+    SharedPreferences.setMockInitialValues({});
+    final api = ApiClient(
+      baseUrl: 'https://api.test',
+      httpClient: MockClient((_) async => json({
+            'error': {'code': 'INVALID_CREDENTIALS', 'message': 'Invalid credentials'},
+          }, 401)),
+    );
+    expect(
+      () => ApiAuthRepository(api).signIn(phone: '221771234567', pin: '0000'),
+      throwsA(isA<AuthException>().having((e) => e.message, 'message', 'Numéro ou code incorrect.')),
     );
   });
 
