@@ -2,11 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nagaw/core/format/fcfa.dart';
 import 'package:nagaw/domain/barcode.dart';
 import 'package:nagaw/domain/models.dart';
+import 'package:nagaw/domain/phone.dart';
 import 'package:nagaw/features/sale/cart_controller.dart';
 import 'package:nagaw/features/sale/receipt.dart';
 
-const _riz = Product(id: 'p-1', name: 'Riz brisé', unit: 'Sac 25 kg', price: 12500);
-const _huile = Product(id: 'p-2', name: 'Huile', unit: 'Bidon 1 L', price: 1300);
+const _riz = Product(id: 'p-1', productId: 'p-1', name: 'Riz brisé', unit: 'sac', price: 12500);
+const _huile = Product(id: 'p-2', productId: 'p-2', name: 'Huile', unit: 'bouteille', price: 1300);
 
 void main() {
   group('formatFcfa', () {
@@ -98,11 +99,28 @@ void main() {
         cashReceived: 15000,
       );
       final text = buildReceiptText(sale, shopName: 'Boutique Test');
-      expect(text, contains('*Boutique Test* — reçu v-7'));
+      expect(text, contains('*Boutique Test* — vente n° v-7'));
       expect(text, contains('18/12/2026 09:05'));
-      expect(text, contains('1 × Riz brisé (Sac 25 kg)'));
+      expect(text, contains('1 × Riz brisé (sac)'));
       expect(text, contains('*Total : 12\u202F500 F*'));
       expect(text, contains('Rendu : 2\u202F500 F'));
+    });
+  });
+
+  group('téléphone', () {
+    test('ajoute l\'indicatif du Sénégal aux numéros locaux', () {
+      expect(internationalPhone('77 123 45 67'), '221771234567');
+      expect(internationalPhone('+221 77 123 45 67'), '221771234567');
+      expect(internationalPhone('00221771234567'), '221771234567');
+      expect(internationalPhone('221771234567'), '221771234567');
+    });
+
+    test('refuse un numéro trop court', () {
+      expect(internationalPhone('77 12'), isNull);
+    });
+
+    test('affichage lisible', () {
+      expect(displayPhone('221771234567'), '+221 77 123 45 67');
     });
   });
 

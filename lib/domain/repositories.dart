@@ -1,18 +1,21 @@
 import 'models.dart';
 
-/// Contrats d'accès aux données. L'app ne dépend que de ces interfaces :
-/// la version de démo ([lib/data/demo]) se remplace par l'API Nagaw sans
-/// toucher aux écrans.
+/// Contrats d'accès aux données. Les écrans ne dépendent que de ces
+/// interfaces : démo en mémoire ou API Nagaw (`lib/data/api`).
 abstract interface class AuthRepository {
-  /// Vendeur dont le téléphone est appairé (affiché sur l'écran de code).
-  Future<Seller?> pairedSeller();
+  /// Numéro mémorisé sur ce téléphone (chiffres internationaux), ou null.
+  Future<String?> savedPhone();
 
-  /// Vérifie le code à 4 chiffres. Rend null si le code est faux.
-  Future<Seller?> verifyPin(String sellerId, String pin);
+  Future<void> forgetPhone();
+
+  /// Ouvre la session. Lève [AuthException] si le code est faux, le
+  /// numéro bloqué, ou si le compte n'a aucune boutique.
+  Future<Seller> signIn({required String phone, required String pin});
 }
 
 abstract interface class CatalogRepository {
   /// [code] doit déjà être canonique (voir `canonicalBarcode`).
+  /// Trouve un produit ou une de ses unités de vente (paquet, carton…).
   Future<Product?> findByBarcode(String code);
 
   /// Création depuis la caisse (gérant ou propriétaire uniquement).
@@ -21,7 +24,7 @@ abstract interface class CatalogRepository {
     required String barcode,
     required String name,
     required int price,
-    required String unit,
+    required String stockUnit,
   });
 
   Future<int> lowStockCount();
@@ -33,12 +36,25 @@ abstract interface class SalesRepository {
     required PaymentMethod method,
     required String sellerId,
     int? cashReceived,
-    String? customer,
+    Customer? customer,
   });
 
   Future<DaySummary> today();
 
-  Future<List<Sale>> recent({int limit = 5});
+  Future<List<RecentSale>> recent({int limit = 3});
+
+  /// Clients actifs dont le nom ou le téléphone contient [query].
+  Future<List<Customer>> searchCustomers(String query);
+}
+
+class AuthException implements Exception {
+  const AuthException(this.message);
+
+  /// Message prêt à afficher, en français.
+  final String message;
+
+  @override
+  String toString() => message;
 }
 
 class BarcodeTakenException implements Exception {
@@ -48,4 +64,15 @@ class BarcodeTakenException implements Exception {
 
   @override
   String toString() => 'BARCODE_TAKEN: $code';
+}
+
+/// Refus métier de l'API (stock, crédit, total…), message prêt à afficher.
+class BusinessException implements Exception {
+  const BusinessException(this.message, {this.code});
+
+  final String message;
+  final String? code;
+
+  @override
+  String toString() => message;
 }

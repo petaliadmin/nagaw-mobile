@@ -18,6 +18,10 @@ dependencies:
   mobile_scanner: ^5.2.3
   # Envoi du reçu par WhatsApp (lien wa.me).
   url_launcher: ^6.3.0
+  # Appels à l'API Nagaw.
+  http: ^1.2.2
+  # Numéro de téléphone mémorisé sur l'appareil (jamais le code ni les jetons).
+  shared_preferences: ^2.3.2
 
 dev_dependencies:
   flutter_test:

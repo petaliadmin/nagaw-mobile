@@ -7,6 +7,7 @@ import '../../core/motion/motion.dart';
 import '../../core/theme/nagaw_colors.dart';
 import '../../core/theme/nagaw_theme.dart';
 import '../../domain/models.dart';
+import '../../domain/repositories.dart';
 import '../../ui/brand/motifs.dart';
 import '../../ui/brand/nagaw_icons.dart';
 import '../../ui/widgets/buttons.dart';
@@ -24,7 +25,7 @@ class PaymentScreen extends StatefulWidget {
 class _PaymentScreenState extends State<PaymentScreen> {
   PaymentMethod _method = PaymentMethod.especes;
   final _received = TextEditingController();
-  final _customer = TextEditingController();
+  Customer? _customer;
   bool _sendReceipt = true;
   bool _saving = false;
 
@@ -32,19 +33,17 @@ class _PaymentScreenState extends State<PaymentScreen> {
   void initState() {
     super.initState();
     _received.addListener(() => setState(() {}));
-    _customer.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
     _received.dispose();
-    _customer.dispose();
     super.dispose();
   }
 
   bool _canValidate(int total) => switch (_method) {
         PaymentMethod.especes => (parseFcfa(_received.text) ?? 0) >= total,
-        PaymentMethod.credit => _customer.text.trim().isNotEmpty,
+        PaymentMethod.credit => _customer != null,
         _ => true,
       };
 
@@ -61,17 +60,22 @@ class _PaymentScreenState extends State<PaymentScreen> {
         method: _method,
         sellerId: seller.id,
         cashReceived: _method == PaymentMethod.especes ? parseFcfa(_received.text) : null,
-        customer: _method == PaymentMethod.credit ? _customer.text.trim() : null,
+        customer: _method == PaymentMethod.credit ? _customer : null,
       );
       HapticFeedback.mediumImpact();
       scope.cart.clear();
       var receiptSent = false;
-      if (_sendReceipt) receiptSent = await shareReceiptOnWhatsApp(sale);
+      if (_sendReceipt) receiptSent = await shareReceiptOnWhatsApp(sale, shopName: seller.shopName);
       navigator.pushReplacement(
         MaterialPageRoute<void>(builder: (_) => SuccessScreen(sale: sale, receiptSent: receiptSent)),
       );
-    } catch (_) {
+    } on BusinessException catch (e) {
+      // Refus du serveur (prix changé, crédit dépassé…) : le panier reste intact.
+      messenger.showSnackBar(SnackBar(content: Text('Vente non enregistrée : ${e.message}')));
+      if (mounted) setState(() => _saving = false);
+    } catch (e) {
       // ADR-057 : la caisse exige internet. On garde le panier intact.
+      debugPrint('Enregistrement de la vente : $e');
       messenger.showSnackBar(
         const SnackBar(content: Text('Vente non enregistrée. Vérifiez la connexion puis réessayez.')),
       );
@@ -121,7 +125,11 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     ),
                     child: switch (_method) {
                       PaymentMethod.especes => _CashPanel(key: const ValueKey('cash'), controller: _received, change: change),
-                      PaymentMethod.credit => _CreditPanel(key: const ValueKey('credit'), controller: _customer),
+                      PaymentMethod.credit => _CreditPanel(
+                          key: const ValueKey('credit'),
+                          selected: _customer,
+                          onSelected: (c) => setState(() => _customer = c),
+                        ),
                       _ => _MobileMoneyPanel(key: ValueKey(_method), method: _method),
                     },
                   ),
@@ -358,17 +366,135 @@ class _MobileMoneyPanel extends StatelessWidget {
   }
 }
 
-class _CreditPanel extends StatelessWidget {
-  const _CreditPanel({super.key, required this.controller});
+/// Crédit : le client doit être connu (`GET /customers?q=`).
+class _CreditPanel extends StatefulWidget {
+  const _CreditPanel({super.key, required this.selected, required this.onSelected});
 
-  final TextEditingController controller;
+  final Customer? selected;
+  final ValueChanged<Customer?> onSelected;
+
+  @override
+  State<_CreditPanel> createState() => _CreditPanelState();
+}
+
+class _CreditPanelState extends State<_CreditPanel> {
+  final _query = TextEditingController();
+  List<Customer> _results = const [];
+  bool _searching = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search() async {
+    final q = _query.text.trim();
+    if (q.isEmpty) return;
+    setState(() {
+      _searching = true;
+      _message = null;
+    });
+    try {
+      final found = await AppScope.of(context).sales.searchCustomers(q);
+      if (!mounted) return;
+      setState(() {
+        _results = found;
+        _message = found.isEmpty ? 'Aucun client trouvé. Ajoutez-le sur le site Nagaw.' : null;
+      });
+    } on BusinessException catch (e) {
+      if (mounted) setState(() => _message = e.message);
+    } catch (e) {
+      debugPrint('Recherche client : $e');
+      if (mounted) setState(() => _message = 'Recherche impossible. Vérifiez la connexion.');
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      textCapitalization: TextCapitalization.words,
-      decoration: const InputDecoration(labelText: 'Client', hintText: 'Nom ou numéro de téléphone'),
+    final selected = widget.selected;
+    if (selected != null) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        decoration: const BoxDecoration(color: NagawColors.indigoTeinte, borderRadius: NagawRadius.tile),
+        child: Row(
+          children: [
+            const IconChip(glyph: NagawGlyph.clients, background: NagawColors.blanc, ink: NagawColors.indigo, size: 40, iconSize: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(selected.name, style: NagawText.bodyStrong()),
+                  Text(
+                    selected.balance > 0 ? 'Doit déjà ${formatFcfa(selected.balance)}' : 'Aucune dette',
+                    style: NagawText.small(),
+                  ),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: () => widget.onSelected(null),
+              child: Text('Changer', style: NagawText.smallStrong(color: NagawColors.indigo)),
+            ),
+          ],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _query,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _search(),
+                decoration: const InputDecoration(labelText: 'Client', hintText: 'Nom ou téléphone'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SquareIconButton(
+              glyph: NagawGlyph.recherche,
+              label: 'Chercher le client',
+              background: NagawColors.indigoTeinte,
+              ink: NagawColors.indigo,
+              onPressed: _searching ? null : _search,
+            ),
+          ],
+        ),
+        if (_searching)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 3, color: NagawColors.indigo)),
+          ),
+        if (_message != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10, left: 4),
+            child: Text(_message!, style: NagawText.small()),
+          ),
+        for (final c in _results.take(5))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Material(
+              color: NagawColors.blanc,
+              borderRadius: NagawRadius.field,
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                minVerticalPadding: 12,
+                title: Text(c.name, style: NagawText.bodyStrong()),
+                subtitle: Text(c.phone, style: NagawText.small()),
+                trailing: c.balance > 0 ? Text(formatFcfa(c.balance), style: NagawText.smallStrong(color: NagawColors.mangueEncre)) : null,
+                onTap: () => widget.onSelected(c),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

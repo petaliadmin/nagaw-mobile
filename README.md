@@ -38,8 +38,23 @@ flutter test
 flutter run
 ```
 
-Code de démonstration : **1234** (vendeuse « Awa Diop », rôle gérant).
+### API
+
+Par défaut, l'app parle à `https://nagaw-api.vercel.app` (connexion par numéro + code à 4 chiffres, `POST /api/v1/auth/phone/sign-in`).
+Pour une autre adresse : `--dart-define=NAGAW_API_URL=https://…`.
+
+> ⚠️ Cette API utilise la base Supabase unique du projet : une vente faite depuis l'app est une vraie vente.
+> Tester avec un compte et une boutique de test.
+
+### Mode démo (sans réseau)
+
+`flutter run --dart-define=NAGAW_DEMO=true` — bandeau « DÉMO », numéro **77 000 00 00**, code **1357**.
 Codes-barres de démo : `2000000000015` (riz), `2000000000022` (huile), `2000000000039` (sucre), `2000000000046` (lait).
+
+### APK
+
+Chaque push lance `.github/workflows/build-apk.yml` : analyse, tests, puis deux APK (`nagaw-api.apk`, `nagaw-demo.apk`)
+dans les artefacts du run GitHub Actions. Ils sont signés avec la clé de debug : pour des tests, pas pour le Play Store.
 
 ### Réglages plateforme après `flutter create`
 
@@ -75,7 +90,8 @@ lib/
 - **Pas de paquet de gestion d'état** : `InheritedWidget` + `ChangeNotifier`, suffisant à cette taille.
 - **Brancher l'API** : implémenter `AuthRepository`, `CatalogRepository`, `SalesRepository`
   (`lib/domain/repositories.dart`) et les passer à `NagawApp(auth: …, catalog: …, sales: …)`. Aucun écran à modifier.
-- **3 dépendances seulement** : `flutter_svg`, `mobile_scanner` (^5), `url_launcher`.
+- **5 dépendances** : `flutter_svg`, `mobile_scanner` (^5), `url_launcher`, `http`, `shared_preferences`.
+- **API** : `lib/data/api/` (client, repositories). Jetons en mémoire seulement ; seul le numéro est gardé sur l'appareil.
 
 ## Identité visuelle
 
@@ -99,7 +115,7 @@ Icônes dessinées sur mesure : case (accueil), panier tressé (vendre), sac (st
 
 ## Prochaines étapes
 
-1. Client API Nagaw (connexion, catalogue, ventes) + stockage sécurisé du jeton.
+1. Choix de la boutique quand le compte en a plusieurs (aujourd'hui : la première active).
 2. Écrans Stock, Rapports, Crédits clients (raccourcis déjà présents).
 3. QR marchand Wave / Orange Money et confirmation automatique du paiement.
 4. Impression Bluetooth du ticket (ADR-022).

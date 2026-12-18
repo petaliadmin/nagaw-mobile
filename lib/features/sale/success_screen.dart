@@ -84,7 +84,9 @@ class _SuccessScreenState extends State<SuccessScreen> with SingleTickerProvider
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                widget.receiptSent ? 'Jërëjëf ! Le reçu est prêt dans WhatsApp.' : 'Jërëjëf !',
+                                widget.receiptSent
+                                    ? 'Vente n° ${sale.id}. Le reçu est prêt dans WhatsApp.'
+                                    : 'Vente n° ${sale.id}. Jërëjëf !',
                                 textAlign: TextAlign.center,
                                 style: NagawText.body(color: NagawColors.texteDoux2),
                               ),
@@ -167,7 +169,7 @@ class _SummaryCard extends StatelessWidget {
           row('Paiement', sale.method.label),
           row('Articles', '${sale.itemCount}'),
           if (sale.method == PaymentMethod.especes && sale.cashReceived != null) row('Rendu', formatFcfa(sale.change)),
-          if (sale.customer != null) row('Client', sale.customer!),
+          if (sale.customer != null) row('Client', sale.customer!.name),
         ],
       ),
     );

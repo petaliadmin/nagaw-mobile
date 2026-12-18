@@ -1,29 +1,41 @@
 import '../../domain/models.dart';
 import '../../domain/repositories.dart';
 
-/// Données de démonstration, en mémoire. À remplacer par les implémentations
-/// API (même interfaces). Les produits et prix ci-dessous sont des exemples.
+/// Données de démonstration, en mémoire, sans réseau (`--dart-define=NAGAW_DEMO=true`).
+/// L'app affiche alors un bandeau « Démo » : rien n'est présenté comme réel.
 class DemoAuthRepository implements AuthRepository {
-  static const _seller = Seller(id: 's-1', firstName: 'Awa', lastName: 'Diop', role: SellerRole.gerant);
-  static const _demoPin = '1234';
+  static const demoPhone = '221770000000';
+  static const demoPin = '1357';
+  String? _phone;
 
   @override
-  Future<Seller?> pairedSeller() async => _seller;
+  Future<String?> savedPhone() async => _phone;
 
   @override
-  Future<Seller?> verifyPin(String sellerId, String pin) async {
+  Future<void> forgetPhone() async => _phone = null;
+
+  @override
+  Future<Seller> signIn({required String phone, required String pin}) async {
     await Future<void>.delayed(const Duration(milliseconds: 250));
-    return sellerId == _seller.id && pin == _demoPin ? _seller : null;
+    if (phone != demoPhone || pin != demoPin) throw const AuthException('Numéro ou code incorrect.');
+    _phone = phone;
+    return const Seller(
+      id: 's-demo',
+      displayName: 'Awa Diop',
+      role: SellerRole.gerant,
+      shopName: 'Boutique de démonstration',
+      phone: demoPhone,
+    );
   }
 }
 
 class DemoCatalogRepository implements CatalogRepository {
   final Map<String, Product> _byCode = {
     for (final p in const [
-      Product(id: 'p-1', name: 'Riz brisé', unit: 'Sac 25 kg', price: 12500, barcode: '2000000000015', stock: 14),
-      Product(id: 'p-2', name: 'Huile', unit: 'Bidon 1 L', price: 1300, barcode: '2000000000022', stock: 3),
-      Product(id: 'p-3', name: 'Sucre en morceaux', unit: 'Boîte 1 kg', price: 900, barcode: '2000000000039', stock: 40),
-      Product(id: 'p-4', name: 'Lait en poudre', unit: 'Sachet 400 g', price: 2100, barcode: '2000000000046', stock: 2),
+      Product(id: 'p-1', productId: 'p-1', name: 'Riz brisé', unit: 'sac', price: 12500, barcode: '2000000000015', stock: 14),
+      Product(id: 'p-2', productId: 'p-2', name: 'Huile', unit: 'bouteille', price: 1300, barcode: '2000000000022', stock: 3, isLowStock: true),
+      Product(id: 'p-3', productId: 'p-3', name: 'Sucre en morceaux', unit: 'paquet', price: 900, barcode: '2000000000039', stock: 40),
+      Product(id: 'p-4', productId: 'p-4', name: 'Lait en poudre', unit: 'sachet', price: 2100, barcode: '2000000000046', stock: 2, isLowStock: true),
     ])
       p.barcode!: p,
   };
@@ -37,10 +49,11 @@ class DemoCatalogRepository implements CatalogRepository {
     required String barcode,
     required String name,
     required int price,
-    required String unit,
+    required String stockUnit,
   }) async {
     if (_byCode.containsKey(barcode)) throw BarcodeTakenException(barcode);
-    final p = Product(id: 'p-${_nextId++}', name: name, unit: unit, price: price, barcode: barcode);
+    final id = 'p-${_nextId++}';
+    final p = Product(id: id, productId: id, name: name, unit: stockUnits[stockUnit] ?? stockUnit, price: price, barcode: barcode);
     _byCode[barcode] = p;
     return p;
   }
@@ -53,17 +66,22 @@ class DemoSalesRepository implements SalesRepository {
   final List<Sale> _sales = [];
   var _nextId = 1;
 
+  static const _customers = [
+    Customer(id: 'c-1', name: 'Moussa Ndiaye', phone: '221770000001', balance: 4500),
+    Customer(id: 'c-2', name: 'Fatou Sow', phone: '221770000002'),
+  ];
+
   @override
   Future<Sale> record({
     required List<CartLine> lines,
     required PaymentMethod method,
     required String sellerId,
     int? cashReceived,
-    String? customer,
+    Customer? customer,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     final sale = Sale(
-      id: 'v-${_nextId++}',
+      id: '${_nextId++}',
       lines: List.unmodifiable(lines),
       method: method,
       createdAt: DateTime.now(),
@@ -85,5 +103,19 @@ class DemoSalesRepository implements SalesRepository {
   }
 
   @override
-  Future<List<Sale>> recent({int limit = 5}) async => _sales.take(limit).toList();
+  Future<List<RecentSale>> recent({int limit = 3}) async => [
+        for (final s in _sales.take(limit))
+          RecentSale(
+            occurredAt: s.createdAt,
+            total: s.total,
+            methodLabel: s.method.label,
+            isCash: s.method == PaymentMethod.especes,
+          ),
+      ];
+
+  @override
+  Future<List<Customer>> searchCustomers(String query) async {
+    final q = query.trim().toLowerCase();
+    return _customers.where((c) => c.name.toLowerCase().contains(q) || c.phone.contains(q)).toList();
+  }
 }

@@ -12,6 +12,7 @@ class ActionButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.color = NagawColors.mangue,
+    this.textColor = NagawColors.nuit,
     this.leading,
     this.trailing,
     this.height = 62,
@@ -21,6 +22,7 @@ class ActionButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final Color color;
+  final Color textColor;
   final Widget? leading;
   final Widget? trailing;
   final double height;
@@ -51,16 +53,16 @@ class ActionButton extends StatelessWidget {
                 onTap: enabled ? onPressed : null,
                 child: Center(
                   child: busy
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 24,
                           height: 24,
-                          child: CircularProgressIndicator(strokeWidth: 3, color: NagawColors.nuit),
+                          child: CircularProgressIndicator(strokeWidth: 3, color: textColor),
                         )
                       : Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (leading != null) ...[leading!, const SizedBox(width: 10)],
-                            Text(label, style: NagawText.button()),
+                            Text(label, style: NagawText.button(color: textColor)),
                             if (trailing != null) ...[const SizedBox(width: 10), trailing!],
                           ],
                         ),
