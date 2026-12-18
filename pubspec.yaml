@@ -1,0 +1,36 @@
+name: nagaw
+description: Nagaw — caisse et gestion de boutique, simple et rapide.
+publish_to: 'none'
+version: 2.0.0+1
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+  flutter: '>=3.27.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  # Icônes, logo et illustration : SVG vectoriels, légers en 3G.
+  flutter_svg: ^2.0.10
+  # Lecture des codes-barres par la caméra (EAN-13, UPC-A, Code 128).
+  mobile_scanner: ^5.2.3
+  # Envoi du reçu par WhatsApp (lien wa.me).
+  url_launcher: ^6.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    # Polices variables (licence OFL), embarquées : aucun téléchargement au lancement.
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: Bricolage
+      fonts:
+        - asset: assets/fonts/BricolageGrotesque.ttf

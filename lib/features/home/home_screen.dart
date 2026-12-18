@@ -1,0 +1,532 @@
+import 'package:flutter/material.dart';
+
+import '../../app_scope.dart';
+import '../../core/format/fcfa.dart';
+import '../../core/motion/motion.dart';
+import '../../core/theme/nagaw_colors.dart';
+import '../../core/theme/nagaw_theme.dart';
+import '../../domain/models.dart';
+import '../../ui/brand/motifs.dart';
+import '../../ui/brand/nagaw_icons.dart';
+import '../../ui/brand/nagaw_logo.dart';
+import '../sale/sale_screen.dart';
+
+/// Écran 2 — accueil : ventes du jour, une grosse action « Nouvelle vente ».
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late Future<_HomeData> _data;
+  bool _loaded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_loaded) {
+      _loaded = true;
+      _data = _load();
+    }
+  }
+
+  Future<_HomeData> _load() async {
+    final scope = AppScope.of(context);
+    final results = await Future.wait([
+      scope.sales.today(),
+      scope.sales.recent(limit: 3),
+      scope.catalog.lowStockCount(),
+    ]);
+    return _HomeData(
+      summary: results[0] as DaySummary,
+      recent: results[1] as List<Sale>,
+      lowStock: results[2] as int,
+    );
+  }
+
+  Future<void> _refresh() async {
+    final next = _load();
+    setState(() => _data = next);
+    await next;
+  }
+
+  Future<void> _startSale() async {
+    AppScope.of(context).cart.clear();
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SaleScreen()));
+    if (mounted) await _refresh();
+  }
+
+  void _soon(String what) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$what : prochaine version.')));
+
+  @override
+  Widget build(BuildContext context) {
+    final seller = AppScope.of(context).session.seller;
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: FutureBuilder<_HomeData>(
+          future: _data,
+          builder: (context, snap) {
+            final data = snap.data;
+            return RefreshIndicator(
+              color: NagawColors.indigo,
+              onRefresh: _refresh,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
+                children: [
+                  FadeUp(child: _Header(seller: seller)),
+                  const SizedBox(height: 16),
+                  FadeUp(
+                    index: 1,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Na nga def ?', style: NagawText.small()),
+                        const SizedBox(height: 2),
+                        Semantics(header: true, child: Text('Bonjour ${seller?.firstName ?? ''}', style: NagawText.h1)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  FadeUp(index: 2, child: _TodayCard(summary: data?.summary)),
+                  const SizedBox(height: 14),
+                  FadeUp(
+                    index: 3,
+                    child: _NewSaleButton(onPressed: _startSale),
+                  ),
+                  const SizedBox(height: 14),
+                  FadeUp(
+                    index: 4,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _Shortcut(
+                            glyph: NagawGlyph.stock,
+                            label: 'Stock',
+                            bg: NagawColors.indigoTeinte,
+                            ink: NagawColors.indigo,
+                            onTap: () => _soon('Stock'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _Shortcut(
+                            glyph: NagawGlyph.rapports,
+                            label: 'Rapports',
+                            bg: NagawColors.mentheTeinte,
+                            ink: NagawColors.mentheEncre,
+                            onTap: () => _soon('Rapports'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _Shortcut(
+                            glyph: NagawGlyph.credits,
+                            label: 'Crédits',
+                            bg: NagawColors.mangueTeinte,
+                            ink: NagawColors.mangueEncre,
+                            onTap: () => _soon('Crédits'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if ((data?.lowStock ?? 0) > 0) ...[
+                    const SizedBox(height: 12),
+                    FadeUp(index: 5, child: _LowStockCard(count: data!.lowStock, onTap: () => _soon('Stock'))),
+                  ],
+                  const SizedBox(height: 16),
+                  FadeUp(index: 6, child: _RecentSales(sales: data?.recent ?? const [])),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+      extendBody: true,
+      bottomNavigationBar: _BottomNav(onSell: _startSale, onSoon: _soon),
+    );
+  }
+}
+
+class _HomeData {
+  const _HomeData({required this.summary, required this.recent, required this.lowStock});
+
+  final DaySummary summary;
+  final List<Sale> recent;
+  final int lowStock;
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.seller});
+
+  final Seller? seller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const NagawLogo(animate: true),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('nagaw', style: NagawText.display(21)),
+              // TODO(api): nom de la boutique depuis le profil.
+              Text('Ma boutique', style: NagawText.small()),
+            ],
+          ),
+        ),
+        Semantics(
+          button: true,
+          label: 'Mon compte',
+          child: CircleAvatar(
+            radius: 22,
+            backgroundColor: NagawColors.nuit,
+            child: Text(seller?.initials ?? '', style: NagawText.smallStrong(color: NagawColors.blanc)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TodayCard extends StatelessWidget {
+  const _TodayCard({required this.summary});
+
+  final DaySummary? summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = summary;
+    final trend = s?.trendPercent;
+    return ClipRRect(
+      borderRadius: NagawRadius.card,
+      child: ColoredBox(
+        color: NagawColors.nuit,
+        child: Stack(
+          children: [
+            const Positioned(right: -24, top: -24, child: DiamondShape(size: 120, color: NagawColors.nuitClaire, stroke: 10)),
+            const Positioned(right: 12, top: 12, child: DiamondShape(size: 48, color: NagawColors.indigo)),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('VENTES DU JOUR', style: NagawText.overline(color: NagawColors.texteDoux2)),
+                      const SizedBox(height: 6),
+                      _AnimatedAmount(value: s?.total ?? 0),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          _Pill(text: '${s?.count ?? 0} ventes', bg: NagawColors.nuitClaire, fg: NagawColors.blanc),
+                          if (trend != null)
+                            _Pill(
+                              text: '${trend >= 0 ? '+' : ''}$trend % vs hier',
+                              bg: trend >= 0 ? NagawColors.menthe : NagawColors.mangue,
+                              fg: NagawColors.nuit,
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const ZigzagStrip(),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Le montant « compte » jusqu'à sa valeur (désactivé en mouvement réduit).
+class _AnimatedAmount extends StatelessWidget {
+  const _AnimatedAmount({required this.value});
+
+  final int value;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: value.toDouble()),
+      duration: NagawMotion.reduced(context) ? Duration.zero : const Duration(milliseconds: 900),
+      curve: NagawMotion.curve,
+      builder: (context, v, _) => Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: formatFcfa(v.round(), withUnit: false), style: NagawText.amount),
+            TextSpan(text: '  F CFA', style: NagawText.display(17, color: NagawColors.mangue)),
+          ],
+        ),
+        semanticsLabel: '${formatFcfa(value, withUnit: false)} francs CFA',
+      ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.text, required this.bg, required this.fg});
+
+  final String text;
+  final Color bg;
+  final Color fg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+      child: Text(text, style: NagawText.smallStrong(color: fg)),
+    );
+  }
+}
+
+class _NewSaleButton extends StatelessWidget {
+  const _NewSaleButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return PressScale(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [
+            BoxShadow(color: NagawColors.mangue.withValues(alpha: 0.5), blurRadius: 24, offset: const Offset(0, 10), spreadRadius: -10),
+          ],
+        ),
+        child: Material(
+          color: NagawColors.mangue,
+          borderRadius: BorderRadius.circular(22),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: SizedBox(
+              height: 68,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(22, 0, 10, 0),
+                child: Row(
+                  children: [
+                    Expanded(child: Text('Nouvelle vente', style: NagawText.button().copyWith(fontSize: 19))),
+                    Container(
+                      width: 50,
+                      height: 50,
+                      decoration: BoxDecoration(color: NagawColors.nuit, borderRadius: BorderRadius.circular(16)),
+                      alignment: Alignment.center,
+                      child: const NagawIcon(NagawGlyph.scanner, size: 26, color: NagawColors.blanc),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Shortcut extends StatelessWidget {
+  const _Shortcut({required this.glyph, required this.label, required this.bg, required this.ink, required this.onTap});
+
+  final NagawGlyph glyph;
+  final String label;
+  final Color bg;
+  final Color ink;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return PressScale(
+      child: Material(
+        color: NagawColors.blanc,
+        borderRadius: NagawRadius.tile,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Column(
+              children: [
+                IconChip(glyph: glyph, background: bg, ink: ink),
+                const SizedBox(height: 8),
+                Text(label, style: NagawText.smallStrong()),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LowStockCard extends StatelessWidget {
+  const _LowStockCard({required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return PressScale(
+      child: Material(
+        color: NagawColors.blanc,
+        borderRadius: NagawRadius.tile,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                const IconChip(glyph: NagawGlyph.alerte, background: NagawColors.mangueTeinte, ink: NagawColors.mangueEncre, iconSize: 22),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        count == 1 ? '1 produit presque épuisé' : '$count produits presque épuisés',
+                        style: NagawText.bodyStrong(),
+                      ),
+                      Text('Voir et commander', style: NagawText.small()),
+                    ],
+                  ),
+                ),
+                const NagawIcon(NagawGlyph.suivant, size: 20),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RecentSales extends StatelessWidget {
+  const _RecentSales({required this.sales});
+
+  final List<Sale> sales;
+
+  static String _time(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Semantics(header: true, child: Text('Dernières ventes', style: NagawText.bodyStrong())),
+        ),
+        const SizedBox(height: 8),
+        if (sales.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: const BoxDecoration(color: NagawColors.blanc, borderRadius: NagawRadius.tile),
+            child: Text('Aucune vente aujourd\'hui. La première, c\'est maintenant !', style: NagawText.small()),
+          )
+        else
+          for (final s in sales)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(color: NagawColors.blanc, borderRadius: BorderRadius.circular(18)),
+                child: Row(
+                  children: [
+                    DiamondDot(color: s.method == PaymentMethod.especes ? NagawColors.menthe : NagawColors.mangue),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text('${_time(s.createdAt)} · ${s.method.label}', style: NagawText.small())),
+                    Text(formatFcfa(s.total), style: NagawText.bodyStrong()),
+                  ],
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+class _BottomNav extends StatelessWidget {
+  const _BottomNav({required this.onSell, required this.onSoon});
+
+  final VoidCallback onSell;
+  final ValueChanged<String> onSoon;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(color: NagawColors.nuit, borderRadius: BorderRadius.circular(26)),
+          child: Row(
+            children: [
+              const Expanded(child: _NavItem(glyph: NagawGlyph.accueil, label: 'Accueil', selected: true)),
+              Expanded(child: _NavItem(glyph: NagawGlyph.vendre, label: 'Vendre', onTap: onSell)),
+              Expanded(child: _NavItem(glyph: NagawGlyph.stock, label: 'Stock', onTap: () => onSoon('Stock'))),
+              Expanded(child: _NavItem(glyph: NagawGlyph.plus, label: 'Plus', onTap: () => onSoon('Plus'))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({required this.glyph, required this.label, this.selected = false, this.onTap});
+
+  final NagawGlyph glyph;
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? NagawColors.blanc : NagawColors.texteDoux2;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: PressScale(
+        child: Material(
+          color: selected ? NagawColors.indigo : Colors.transparent,
+          borderRadius: BorderRadius.circular(18),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: selected ? null : onTap,
+            child: SizedBox(
+              height: 56,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  NagawIcon(glyph, size: 22, color: color),
+                  const SizedBox(height: 3),
+                  Text(label, style: NagawText.small(color: color).copyWith(fontSize: 11)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
