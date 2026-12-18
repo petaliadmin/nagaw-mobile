@@ -91,11 +91,5 @@ ThemeData buildNagawTheme() {
       contentTextStyle: NagawText.body(color: NagawColors.blanc),
       shape: const RoundedRectangleBorder(borderRadius: NagawRadius.field),
     ),
-    pageTransitionsTheme: const PageTransitionsTheme(
-      builders: {
-        TargetPlatform.android: ZoomPageTransitionsBuilder(),
-        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-      },
-    ),
   );
 }

@@ -67,7 +67,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
   Future<void> _changePhone() async {
     await AppScope.of(context).auth.forgetPhone();
-    if (mounted) setState(() {
+    if (!mounted) return;
+    setState(() {
       _phone = null;
       _pin = '';
     });
