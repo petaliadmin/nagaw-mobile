@@ -42,5 +42,14 @@ void main() {
     expect(find.text('Nouvelle vente'), findsOneWidget);
     expect(find.text('Bonjour Awa'), findsOneWidget);
     expect(find.text('Boutique de démonstration'), findsOneWidget);
+
+    // Deux boutiques : on change depuis l'en-tête.
+    await tester.tap(find.text('Boutique de démonstration'));
+    await advance(tester);
+    expect(find.text('Choisir la boutique'), findsOneWidget);
+    await tester.tap(find.text('Dépôt de démonstration'));
+    await advance(tester, 1000);
+    expect(find.text('Choisir la boutique'), findsNothing);
+    expect(find.text('Dépôt de démonstration'), findsOneWidget);
   });
 }
