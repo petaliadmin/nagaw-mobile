@@ -5,13 +5,21 @@ import '../../core/format/fcfa.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/nagaw_colors.dart';
 import '../../core/theme/nagaw_theme.dart';
+import '../../domain/business.dart';
 import '../../domain/models.dart';
 import '../../ui/brand/motifs.dart';
 import '../../ui/brand/nagaw_icons.dart';
 import '../../ui/brand/nagaw_logo.dart';
 import '../../ui/widgets/buttons.dart';
+import '../../ui/widgets/common.dart';
 import '../auth/login_screen.dart';
+import '../customers/credits_screen.dart';
+import '../history/sale_detail_screen.dart';
+import '../history/sales_history_screen.dart';
+import '../menu/more_screen.dart';
+import '../reports/reports_screen.dart';
 import '../sale/sale_screen.dart';
+import '../stock/stock_screen.dart';
 
 /// Écran 2 — accueil : ventes du jour, une grosse action « Nouvelle vente ».
 class HomeScreen extends StatefulWidget {
@@ -43,7 +51,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
     return _HomeData(
       summary: results[0] as DaySummary,
-      recent: results[1] as List<RecentSale>,
+      recent: results[1] as List<SaleListItem>,
       lowStock: results[2] as int,
     );
   }
@@ -149,13 +157,24 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (out != true || !mounted) return;
-    scope.session.signOut();
-    scope.cart.clear();
-    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const LoginScreen()));
+    _signOut();
   }
 
-  void _soon(String what) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$what : prochaine version.')));
+  void _signOut() {
+    final scope = AppScope.of(context);
+    scope.session.signOut();
+    scope.cart.clear();
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+      (_) => false,
+    );
+  }
+
+  /// Ouvre un module, puis rafraîchit l'accueil au retour (stock, ventes…).
+  Future<void> _go(Widget screen) async {
+    await push<void>(context, screen);
+    if (mounted) await _refresh();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -215,7 +234,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             label: 'Stock',
                             bg: NagawColors.indigoTeinte,
                             ink: NagawColors.indigo,
-                            onTap: () => _soon('Stock'),
+                            onTap: () => _go(const StockScreen()),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -225,7 +244,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             label: 'Rapports',
                             bg: NagawColors.mentheTeinte,
                             ink: NagawColors.mentheEncre,
-                            onTap: () => _soon('Rapports'),
+                            onTap: () => _go(const ReportsScreen()),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -235,7 +254,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             label: 'Crédits',
                             bg: NagawColors.mangueTeinte,
                             ink: NagawColors.mangueEncre,
-                            onTap: () => _soon('Crédits'),
+                            onTap: () => _go(const CreditsScreen()),
                           ),
                         ),
                       ],
@@ -243,10 +262,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   if ((data?.lowStock ?? 0) > 0) ...[
                     const SizedBox(height: 12),
-                    FadeUp(index: 5, child: _LowStockCard(count: data!.lowStock, onTap: () => _soon('Stock'))),
+                    FadeUp(index: 5, child: _LowStockCard(count: data!.lowStock, onTap: () => _go(const StockScreen(lowOnly: true)))),
                   ],
                   const SizedBox(height: 16),
-                  FadeUp(index: 6, child: _RecentSales(sales: data?.recent ?? const [])),
+                  FadeUp(index: 6, child: _RecentSales(
+                      sales: data?.recent ?? const [],
+                      onOpen: (s) => _go(SaleDetailScreen(saleId: s.id, number: s.number)),
+                      onAll: () => _go(const SalesHistoryScreen()),
+                    )),
                 ],
               ),
             );
@@ -254,7 +277,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       extendBody: true,
-      bottomNavigationBar: _BottomNav(onSell: _startSale, onSoon: _soon),
+      bottomNavigationBar: _BottomNav(
+        onSell: _startSale,
+        onStock: () => _go(const StockScreen()),
+        onMore: () => _go(MoreScreen(onSignOut: _signOut)),
+      ),
     );
   }
 }
@@ -263,7 +290,7 @@ class _HomeData {
   const _HomeData({required this.summary, required this.recent, required this.lowStock});
 
   final DaySummary summary;
-  final List<RecentSale> recent;
+  final List<SaleListItem> recent;
   final int lowStock;
 }
 
@@ -564,22 +591,25 @@ class _LowStockCard extends StatelessWidget {
 }
 
 class _RecentSales extends StatelessWidget {
-  const _RecentSales({required this.sales});
+  const _RecentSales({required this.sales, required this.onOpen, required this.onAll});
 
-  final List<RecentSale> sales;
-
-  static String _time(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  final List<SaleListItem> sales;
+  final ValueChanged<SaleListItem> onOpen;
+  final VoidCallback onAll;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Semantics(header: true, child: Text('Dernières ventes', style: NagawText.bodyStrong())),
+        SectionTitle(
+          'Dernières ventes',
+          trailing: TextButton(
+            onPressed: onAll,
+            style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+            child: Text('Tout voir', style: NagawText.smallStrong(color: NagawColors.indigo)),
+          ),
         ),
-        const SizedBox(height: 8),
         if (sales.isEmpty)
           Container(
             width: double.infinity,
@@ -591,18 +621,7 @@ class _RecentSales extends StatelessWidget {
           for (final s in sales)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(color: NagawColors.blanc, borderRadius: BorderRadius.circular(18)),
-                child: Row(
-                  children: [
-                    DiamondDot(color: s.isCash ? NagawColors.menthe : NagawColors.mangue),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text('${_time(s.occurredAt)} · ${s.methodLabel}', style: NagawText.small())),
-                    Text(formatFcfa(s.total), style: NagawText.bodyStrong()),
-                  ],
-                ),
-              ),
+              child: SaleRow(sale: s, onTap: () => onOpen(s)),
             ),
       ],
     );
@@ -610,10 +629,11 @@ class _RecentSales extends StatelessWidget {
 }
 
 class _BottomNav extends StatelessWidget {
-  const _BottomNav({required this.onSell, required this.onSoon});
+  const _BottomNav({required this.onSell, required this.onStock, required this.onMore});
 
   final VoidCallback onSell;
-  final ValueChanged<String> onSoon;
+  final VoidCallback onStock;
+  final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -629,8 +649,8 @@ class _BottomNav extends StatelessWidget {
             children: [
               const Expanded(child: _NavItem(glyph: NagawGlyph.accueil, label: 'Accueil', selected: true)),
               Expanded(child: _NavItem(glyph: NagawGlyph.vendre, label: 'Vendre', onTap: onSell)),
-              Expanded(child: _NavItem(glyph: NagawGlyph.stock, label: 'Stock', onTap: () => onSoon('Stock'))),
-              Expanded(child: _NavItem(glyph: NagawGlyph.plus, label: 'Plus', onTap: () => onSoon('Plus'))),
+              Expanded(child: _NavItem(glyph: NagawGlyph.stock, label: 'Stock', onTap: onStock)),
+              Expanded(child: _NavItem(glyph: NagawGlyph.plus, label: 'Plus', onTap: onMore)),
             ],
           ),
         ),

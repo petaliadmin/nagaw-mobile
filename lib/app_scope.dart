@@ -12,6 +12,9 @@ class AppScope extends InheritedWidget {
     required this.auth,
     required this.catalog,
     required this.sales,
+    required this.customers,
+    required this.reports,
+    required this.invoices,
     required this.cart,
     required this.session,
     this.demo = false,
@@ -21,6 +24,9 @@ class AppScope extends InheritedWidget {
   final AuthRepository auth;
   final CatalogRepository catalog;
   final SalesRepository sales;
+  final CustomersRepository customers;
+  final ReportsRepository reports;
+  final InvoicesRepository invoices;
   final CartController cart;
   final SessionController session;
 
@@ -35,7 +41,12 @@ class AppScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(AppScope old) =>
-      auth != old.auth || catalog != old.catalog || sales != old.sales || cart != old.cart || session != old.session || demo != old.demo;
+      auth != old.auth ||
+      catalog != old.catalog ||
+      sales != old.sales ||
+      customers != old.customers ||
+      reports != old.reports ||
+      invoices != old.invoices || cart != old.cart || session != old.session || demo != old.demo;
 }
 
 /// Vendeur connecté.

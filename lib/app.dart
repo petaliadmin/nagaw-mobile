@@ -28,10 +28,18 @@ class NagawApp extends StatefulWidget {
 class _NagawAppState extends State<NagawApp> {
   late final bool _demo = widget.demo ?? AppConfig.demoMode;
   late final ApiClient _api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
+
+  // En démo, les dépôts partagent leurs données (une vente sort le stock…).
+  late final DemoCatalogRepository _demoCatalog = DemoCatalogRepository();
+  late final DemoCustomersRepository _demoCustomers = DemoCustomersRepository();
+  late final DemoSalesRepository _demoSales = DemoSalesRepository(catalog: _demoCatalog, customers: _demoCustomers);
+
   late final AuthRepository _auth = widget.auth ?? (_demo ? DemoAuthRepository() : ApiAuthRepository(_api));
-  late final CatalogRepository _catalog =
-      widget.catalog ?? (_demo ? DemoCatalogRepository() : ApiCatalogRepository(_api));
-  late final SalesRepository _sales = widget.sales ?? (_demo ? DemoSalesRepository() : ApiSalesRepository(_api));
+  late final CatalogRepository _catalog = widget.catalog ?? (_demo ? _demoCatalog : ApiCatalogRepository(_api));
+  late final SalesRepository _sales = widget.sales ?? (_demo ? _demoSales : ApiSalesRepository(_api));
+  late final CustomersRepository _customers = _demo ? _demoCustomers : ApiCustomersRepository(_api);
+  late final ReportsRepository _reports = _demo ? DemoReportsRepository(sales: _demoSales) : ApiReportsRepository(_api);
+  late final InvoicesRepository _invoices = _demo ? DemoInvoicesRepository(sales: _demoSales) : ApiInvoicesRepository(_api);
   final _cart = CartController();
   final _session = SessionController();
 
@@ -48,6 +56,9 @@ class _NagawAppState extends State<NagawApp> {
       auth: _auth,
       catalog: _catalog,
       sales: _sales,
+      customers: _customers,
+      reports: _reports,
+      invoices: _invoices,
       cart: _cart,
       session: _session,
       demo: _demo,

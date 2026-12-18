@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -11,6 +13,7 @@ import '../../domain/models.dart';
 import '../../domain/repositories.dart';
 import '../../ui/brand/nagaw_icons.dart';
 import '../../ui/widgets/buttons.dart';
+import '../../ui/widgets/common.dart';
 import 'new_product_sheet.dart';
 import 'payment_screen.dart';
 import 'scanner_view.dart';
@@ -67,6 +70,16 @@ class _SaleScreenState extends State<SaleScreen> {
     }
   }
 
+  /// Produit sans code-barres (ou code abîmé) : on le cherche par son nom.
+  Future<void> _searchByName() async {
+    final scope = AppScope.of(context);
+    final product = await showFormSheet<Product>(context, title: 'Chercher un produit', builder: (_) => const _NameSearch());
+    if (product != null && mounted) {
+      HapticFeedback.lightImpact();
+      scope.cart.add(product);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cart = AppScope.of(context).cart;
@@ -80,8 +93,7 @@ class _SaleScreenState extends State<SaleScreen> {
                 glyph: NagawGlyph.recherche,
                 label: 'Rechercher un produit',
                 ink: NagawColors.indigo,
-                onPressed: () => ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text('Recherche par nom : prochaine version.'))),
+                onPressed: _searchByName,
               ),
             ),
             Padding(
@@ -158,6 +170,16 @@ class _CartList extends StatelessWidget {
     (NagawColors.mangueTeinte, NagawColors.mangueEncre),
     (NagawColors.mentheTeinte, NagawColors.mentheEncre),
   ];
+
+  /// Produit sans code-barres (ou code abîmé) : on le cherche par son nom.
+  Future<void> _searchByName() async {
+    final scope = AppScope.of(context);
+    final product = await showFormSheet<Product>(context, title: 'Chercher un produit', builder: (_) => const _NameSearch());
+    if (product != null && mounted) {
+      HapticFeedback.lightImpact();
+      scope.cart.add(product);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -348,6 +370,98 @@ class _TotalBar extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _NameSearch extends StatefulWidget {
+  const _NameSearch();
+
+  @override
+  State<_NameSearch> createState() => _NameSearchState();
+}
+
+class _NameSearchState extends State<_NameSearch> {
+  final _q = TextEditingController();
+  Timer? _debounce;
+  List<Product> _results = const [];
+  String? _message;
+  bool _loading = false;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _q.dispose();
+    super.dispose();
+  }
+
+  void _changed(String v) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), _search);
+  }
+
+  Future<void> _search() async {
+    final q = _q.text.trim();
+    if (q.length < 2) {
+      setState(() {
+        _results = const [];
+        _message = null;
+      });
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      final r = await AppScope.of(context).catalog.searchByName(q);
+      if (!mounted) return;
+      setState(() {
+        _results = r;
+        _message = r.isEmpty ? 'Aucun produit ne s\'appelle ainsi.' : null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _message = errorMessage(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _q,
+          autofocus: true,
+          onChanged: _changed,
+          textInputAction: TextInputAction.search,
+          onSubmitted: (_) => _search(),
+          decoration: const InputDecoration(labelText: 'Nom du produit', hintText: 'riz, huile…'),
+        ),
+        if (_loading)
+          const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator(color: NagawColors.indigo)),
+        if (_message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_message!, style: NagawText.small())),
+        for (final p in _results.take(8))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Tile(
+              onTap: () => Navigator.of(context).pop(p),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(p.name, style: NagawText.bodyStrong()),
+                        Text('${formatFcfa(p.price)} / ${p.unit}', style: NagawText.small()),
+                      ],
+                    ),
+                  ),
+                  const NagawIcon(NagawGlyph.vendre, size: 22, color: NagawColors.indigo),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
