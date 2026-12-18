@@ -171,16 +171,6 @@ class _CartList extends StatelessWidget {
     (NagawColors.mentheTeinte, NagawColors.mentheEncre),
   ];
 
-  /// Produit sans code-barres (ou code abîmé) : on le cherche par son nom.
-  Future<void> _searchByName() async {
-    final scope = AppScope.of(context);
-    final product = await showFormSheet<Product>(context, title: 'Chercher un produit', builder: (_) => const _NameSearch());
-    if (product != null && mounted) {
-      HapticFeedback.lightImpact();
-      scope.cart.add(product);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final cart = AppScope.of(context).cart;
