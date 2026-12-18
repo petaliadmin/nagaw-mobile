@@ -30,18 +30,20 @@ class _NewProductSheet extends StatefulWidget {
   State<_NewProductSheet> createState() => _NewProductSheetState();
 }
 
+/// Unités proposées à la caisse (les autres se choisissent sur le site).
+const _sellableUnits = {'piece', 'sac', 'sachet', 'paquet', 'carton', 'bouteille', 'kg', 'litre'};
+
 class _NewProductSheetState extends State<_NewProductSheet> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _price = TextEditingController();
-  final _unit = TextEditingController(text: 'Pièce');
+  String _unit = 'piece';
   bool _saving = false;
 
   @override
   void dispose() {
     _name.dispose();
     _price.dispose();
-    _unit.dispose();
     super.dispose();
   }
 
@@ -55,13 +57,17 @@ class _NewProductSheetState extends State<_NewProductSheet> {
             barcode: widget.barcode,
             name: _name.text.trim(),
             price: parseFcfa(_price.text)!,
-            unit: _unit.text.trim(),
+            stockUnit: _unit,
           );
       navigator.pop(product);
     } on BarcodeTakenException {
       messenger.showSnackBar(const SnackBar(content: Text('Ce code existe déjà dans le catalogue.')));
       if (mounted) setState(() => _saving = false);
-    } catch (_) {
+    } on BusinessException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      if (mounted) setState(() => _saving = false);
+    } catch (e) {
+      debugPrint('Création du produit ${widget.barcode} : $e');
       messenger.showSnackBar(const SnackBar(content: Text('Création impossible. Vérifiez la connexion.')));
       if (mounted) setState(() => _saving = false);
     }
@@ -104,10 +110,14 @@ class _NewProductSheetState extends State<_NewProductSheet> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: TextFormField(
-                        controller: _unit,
-                        decoration: const InputDecoration(labelText: 'Unité'),
-                        validator: (v) => (v == null || v.trim().isEmpty) ? 'Unité requise' : null,
+                      child: DropdownButtonFormField<String>(
+                        value: _unit,
+                        decoration: const InputDecoration(labelText: 'Vendu à la'),
+                        items: [
+                          for (final e in stockUnits.entries.where((e) => _sellableUnits.contains(e.key)))
+                            DropdownMenuItem(value: e.key, child: Text(e.value)),
+                        ],
+                        onChanged: (v) => setState(() => _unit = v ?? 'piece'),
                       ),
                     ),
                   ],

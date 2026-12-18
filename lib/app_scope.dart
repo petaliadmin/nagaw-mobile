@@ -14,6 +14,7 @@ class AppScope extends InheritedWidget {
     required this.sales,
     required this.cart,
     required this.session,
+    this.demo = false,
     required super.child,
   });
 
@@ -23,6 +24,9 @@ class AppScope extends InheritedWidget {
   final CartController cart;
   final SessionController session;
 
+  /// Données de démonstration (aucun appel réseau).
+  final bool demo;
+
   static AppScope of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();
     assert(scope != null, 'AppScope introuvable au-dessus de ce widget');
@@ -31,7 +35,7 @@ class AppScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(AppScope old) =>
-      auth != old.auth || catalog != old.catalog || sales != old.sales || cart != old.cart || session != old.session;
+      auth != old.auth || catalog != old.catalog || sales != old.sales || cart != old.cart || session != old.session || demo != old.demo;
 }
 
 /// Vendeur connecté.

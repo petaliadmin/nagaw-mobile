@@ -1,0 +1,81 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: Adresse de l'API Nagaw
+        required: false
+        default: https://nagaw-api.vercel.app
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      API_URL: ${{ github.event.inputs.api_url || 'https://nagaw-api.vercel.app' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Version de Flutter
+        run: flutter --version
+
+      - name: Générer le projet Android
+        run: |
+          flutter create . --project-name nagaw --org sn.nagaw --platforms android
+          rm -f test/widget_test.dart
+          python3 ci/patch_android.py .
+
+      - name: Dépendances
+        run: flutter pub get
+
+      - name: Analyse
+        run: flutter analyze --no-fatal-infos
+
+      - name: Tests
+        run: flutter test
+
+      - name: APK branché sur l'API
+        run: |
+          flutter build apk --release \
+            --dart-define=NAGAW_API_URL=$API_URL \
+            --build-name=2.0.0 --build-number=${{ github.run_number }}
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk dist/nagaw-api.apk
+
+      - name: APK démo (sans réseau)
+        run: |
+          flutter build apk --release \
+            --dart-define=NAGAW_DEMO=true \
+            --build-name=2.0.0 --build-number=${{ github.run_number }}
+          cp build/app/outputs/flutter-apk/app-release.apk dist/nagaw-demo.apk
+
+      - name: Empreintes
+        run: |
+          cd dist && sha256sum *.apk | tee SHA256SUMS.txt && ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nagaw-apk-${{ github.run_number }}
+          path: dist/
+          retention-days: 30

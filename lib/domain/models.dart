@@ -1,45 +1,67 @@
 /// Modèles métier. Les montants sont des entiers en francs CFA (pas de centimes).
 library;
 
+/// Rôles de l'API (`owner`, `admin`, `member`, `viewer`) vus par la caisse.
 enum SellerRole { vendeur, gerant, proprietaire }
 
 class Seller {
-  const Seller({required this.id, required this.firstName, required this.lastName, required this.role});
+  const Seller({
+    required this.id,
+    required this.displayName,
+    required this.role,
+    required this.shopName,
+    this.phone,
+  });
 
   final String id;
-  final String firstName;
-  final String lastName;
+  final String displayName;
   final SellerRole role;
+  final String shopName;
+  final String? phone;
 
-  String get initials =>
-      '${firstName.isEmpty ? '' : firstName[0]}${lastName.isEmpty ? '' : lastName[0]}'.toUpperCase();
+  String get firstName => displayName.trim().split(RegExp(r'\s+')).first;
+
+  String get initials {
+    final parts = displayName.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '';
+    final first = parts.first[0];
+    final last = parts.length > 1 ? parts.last[0] : '';
+    return '$first$last'.toUpperCase();
+  }
 
   /// ADR-036 : les vendeurs ne gèrent pas le catalogue.
   bool get canManageCatalog => role != SellerRole.vendeur;
 }
 
+/// Un article vendable : un produit dans son unité de stock, ou une de ses
+/// unités de vente (paquet, carton…, ADR-038). [id] distingue les deux dans le panier.
 class Product {
   const Product({
     required this.id,
+    required this.productId,
     required this.name,
     required this.unit,
     required this.price,
+    this.unitId,
     this.barcode,
     this.stock,
-    this.lowStockThreshold = 5,
+    this.isLowStock = false,
   });
 
+  /// Clé du panier : identifiant de l'unité de vente, sinon du produit.
   final String id;
+  final String productId;
+
+  /// Unité de vente (null : unité de stock du produit).
+  final String? unitId;
   final String name;
 
-  /// Unité de vente affichée : « Sac 25 kg », « Bidon 1 L »…
+  /// Libellé affiché : « sac », « paquet de 10 »…
   final String unit;
   final int price;
   final String? barcode;
-  final int? stock;
-  final int lowStockThreshold;
-
-  bool get isLowStock => stock != null && stock! <= lowStockThreshold;
+  final num? stock;
+  final bool isLowStock;
 }
 
 class CartLine {
@@ -48,6 +70,7 @@ class CartLine {
   final Product product;
   final int quantity;
 
+  /// Même calcul que l'API (prix × quantité, arrondi au franc).
   int get subtotal => product.price * quantity;
 
   CartLine copyWith({int? quantity}) => CartLine(product: product, quantity: quantity ?? this.quantity);
@@ -66,6 +89,17 @@ enum PaymentMethod {
   bool get isMobileMoney => this == wave || this == orangeMoney;
 }
 
+class Customer {
+  const Customer({required this.id, required this.name, required this.phone, this.balance = 0});
+
+  final String id;
+  final String name;
+  final String phone;
+
+  /// Ce que le client doit déjà.
+  final int balance;
+}
+
 class Sale {
   const Sale({
     required this.id,
@@ -75,19 +109,34 @@ class Sale {
     required this.sellerId,
     this.cashReceived,
     this.customer,
+    this.serverTotal,
   });
 
+  /// Numéro affiché (numéro de vente de l'API, ou identifiant local en démo).
   final String id;
   final List<CartLine> lines;
   final PaymentMethod method;
   final DateTime createdAt;
   final String sellerId;
   final int? cashReceived;
-  final String? customer;
+  final Customer? customer;
 
-  int get total => lines.fold(0, (sum, l) => sum + l.subtotal);
+  /// Total recalculé par le serveur ; il fait foi quand il est connu.
+  final int? serverTotal;
+
+  int get total => serverTotal ?? lines.fold(0, (sum, l) => sum + l.subtotal);
   int get itemCount => lines.fold(0, (sum, l) => sum + l.quantity);
   int get change => method == PaymentMethod.especes && cashReceived != null ? cashReceived! - total : 0;
+}
+
+/// Ligne « Dernières ventes » de l'accueil.
+class RecentSale {
+  const RecentSale({required this.occurredAt, required this.total, required this.methodLabel, required this.isCash});
+
+  final DateTime occurredAt;
+  final int total;
+  final String methodLabel;
+  final bool isCash;
 }
 
 class DaySummary {
@@ -104,3 +153,22 @@ class DaySummary {
     return (((total - y) / y) * 100).round();
   }
 }
+
+/// Unités de stock de l'API (clé → libellé), pour créer un produit.
+const stockUnits = <String, String>{
+  'piece': 'pièce',
+  'sac': 'sac',
+  'sachet': 'sachet',
+  'paquet': 'paquet',
+  'carton': 'carton',
+  'bouteille': 'bouteille',
+  'kg': 'kg',
+  'g': 'g',
+  'litre': 'litre',
+  'ml': 'ml',
+  'metre': 'mètre',
+  'prestation': 'prestation',
+  'forfait': 'forfait',
+  'heure': 'heure',
+  'jour': 'jour',
+};

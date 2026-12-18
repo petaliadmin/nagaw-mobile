@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nagaw/app.dart';
 
-/// Parcours : code vendeur → accueil. Les animations en boucle (soleil, motif)
-/// empêchent `pumpAndSettle` : on avance l'horloge à la main.
+/// Parcours en mode démo : numéro → code faux refusé → bon code → accueil.
+/// Les animations en boucle (soleil, motif) empêchent `pumpAndSettle` :
+/// on avance l'horloge à la main.
 void main() {
   Future<void> advance(WidgetTester tester, [int ms = 600]) async {
     for (var i = 0; i < ms ~/ 100; i++) {
@@ -11,27 +12,35 @@ void main() {
     }
   }
 
-  testWidgets('un code faux est refusé, le bon ouvre l\'accueil', (tester) async {
+  Future<void> typePin(WidgetTester tester, String pin) async {
+    for (final d in pin.split('')) {
+      await tester.tap(find.text(d));
+      await tester.pump();
+    }
+  }
+
+  testWidgets('connexion par numéro et code (démo)', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(const NagawApp());
+    await tester.pumpWidget(const NagawApp(demo: true));
     await advance(tester);
-    expect(find.text('Entrez votre code vendeur'), findsOneWidget);
+    expect(find.text('Votre numéro'), findsOneWidget);
 
-    for (final d in ['9', '9', '9', '9']) {
-      await tester.tap(find.text(d));
-      await tester.pump();
-    }
+    await tester.enterText(find.byType(TextField), '77 000 00 00');
+    await tester.tap(find.text('Continuer'));
+    await advance(tester);
+    expect(find.text('Entrez votre code secret'), findsOneWidget);
+    expect(find.text('+221 77 000 00 00'), findsOneWidget);
+
+    await typePin(tester, '9999');
     await advance(tester, 1000);
-    expect(find.text('Code incorrect. Réessayez.'), findsOneWidget);
+    expect(find.text('Numéro ou code incorrect.'), findsOneWidget);
 
-    for (final d in ['1', '2', '3', '4']) {
-      await tester.tap(find.text(d));
-      await tester.pump();
-    }
+    await typePin(tester, '1357');
     await advance(tester, 1500);
     expect(find.text('Nouvelle vente'), findsOneWidget);
     expect(find.text('Bonjour Awa'), findsOneWidget);
+    expect(find.text('Boutique de démonstration'), findsOneWidget);
   });
 }

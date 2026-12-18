@@ -4,17 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app_scope.dart';
+import '../../core/config.dart';
 import '../../core/motion/motion.dart';
 import '../../core/theme/nagaw_colors.dart';
 import '../../core/theme/nagaw_theme.dart';
-import '../../domain/models.dart';
+import '../../domain/phone.dart';
+import '../../domain/repositories.dart';
 import '../../ui/brand/boutique_illustration.dart';
 import '../../ui/brand/motifs.dart';
 import '../../ui/brand/nagaw_icons.dart';
 import '../../ui/brand/nagaw_logo.dart';
+import '../../ui/widgets/buttons.dart';
 import '../home/home_screen.dart';
 
-/// Écran 1 — connexion du vendeur par code à 4 chiffres.
+/// Écran 1 — connexion : numéro (une fois, mémorisé) puis code à 4 chiffres
+/// (`POST /auth/phone/sign-in`, ADR-058).
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -25,19 +29,20 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStateMixin {
   static const _pinLength = 4;
 
+  /// Numéro en chiffres internationaux ; null tant qu'il n'est pas saisi.
+  String? _phone;
+  bool _phoneLoaded = false;
   String _pin = '';
   bool _checking = false;
-  Seller? _seller;
-  bool _sellerRequested = false;
   late final AnimationController _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_sellerRequested) {
-      _sellerRequested = true;
-      AppScope.of(context).auth.pairedSeller().then((s) {
-        if (mounted) setState(() => _seller = s);
+    if (!_phoneLoaded) {
+      _phoneLoaded = true;
+      AppScope.of(context).auth.savedPhone().then((p) {
+        if (mounted) setState(() => _phone = p);
       });
     }
   }
@@ -60,30 +65,48 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     setState(() => _pin = _pin.substring(0, _pin.length - 1));
   }
 
+  Future<void> _changePhone() async {
+    await AppScope.of(context).auth.forgetPhone();
+    if (mounted) setState(() {
+      _phone = null;
+      _pin = '';
+    });
+  }
+
   Future<void> _verify() async {
-    final seller = _seller;
-    if (seller == null) return;
+    final phone = _phone;
+    if (phone == null) return;
     setState(() => _checking = true);
     final scope = AppScope.of(context);
-    final ok = await scope.auth.verifyPin(seller.id, _pin);
-    if (!mounted) return;
-    if (ok == null) {
-      HapticFeedback.heavyImpact();
-      if (!NagawMotion.reduced(context)) await _shake.forward(from: 0);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final seller = await scope.auth.signIn(phone: phone, pin: _pin);
       if (!mounted) return;
-      setState(() {
-        _pin = '';
-        _checking = false;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Code incorrect. Réessayez.')));
-      return;
+      scope.session.signIn(seller);
+      Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const HomeScreen()));
+    } on AuthException catch (e) {
+      await _fail(e.message, messenger);
+    } catch (e) {
+      // Réponse inattendue : on le dit, sans bloquer le clavier.
+      await _fail('Connexion impossible. Réessayez dans un instant.', messenger);
+      debugPrint('Connexion : $e');
     }
-    scope.session.signIn(ok);
-    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const HomeScreen()));
+  }
+
+  Future<void> _fail(String message, ScaffoldMessengerState messenger) async {
+    HapticFeedback.heavyImpact();
+    if (mounted && !NagawMotion.reduced(context)) await _shake.forward(from: 0);
+    if (!mounted) return;
+    setState(() {
+      _pin = '';
+      _checking = false;
+    });
+    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
   Widget build(BuildContext context) {
+    final phone = _phone;
     return Scaffold(
       backgroundColor: NagawColors.nuit,
       body: SafeArea(
@@ -123,40 +146,14 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                 ),
                 child: SafeArea(
                   top: false,
-                  child: LayoutBuilder(
-                    builder: (context, c) => SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: c.maxHeight - 36),
-                        child: Column(
-                          children: [
-                            _SellerChip(seller: _seller),
-                            const SizedBox(height: 12),
-                            Text('Entrez votre code vendeur', style: NagawText.small()),
-                            const SizedBox(height: 14),
-                            AnimatedBuilder(
-                              animation: _shake,
-                              builder: (context, child) => Transform.translate(
-                                offset: Offset(_shakeOffset(_shake.value), 0),
-                                child: child,
-                              ),
-                              child: _PinDots(filled: _pin.length, length: _pinLength),
-                            ),
-                            const SizedBox(height: 18),
-                            _PinPad(onDigit: _press, onErase: _erase, enabled: !_checking),
-                            const SizedBox(height: 8),
-                            TextButton(
-                              onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Demandez au gérant de réinitialiser votre code.')),
-                              ),
-                              style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
-                              child: Text('Code oublié ? Demandez au gérant', style: NagawText.smallStrong(color: NagawColors.indigo)),
-                            ),
-                          ],
+                  child: !_phoneLoaded
+                      ? const SizedBox.shrink()
+                      : AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 250),
+                          child: phone == null
+                              ? _PhoneStep(key: const ValueKey('phone'), onPhone: (p) => setState(() => _phone = p))
+                              : _pinStep(phone),
                         ),
-                      ),
-                    ),
-                  ),
                 ),
               ),
             ),
@@ -166,33 +163,146 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     );
   }
 
-  /// Petite secousse amortie quand le code est faux.
-  static double _shakeOffset(double t) => 10 * (1 - t) * math.sin(t * 6 * math.pi);
+  Widget _pinStep(String phone) {
+    return LayoutBuilder(
+      key: const ValueKey('pin'),
+      builder: (context, c) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: math.max(0.0, c.maxHeight - 36)),
+          child: Column(
+            children: [
+              _PhoneChip(phone: phone, onChange: _checking ? null : _changePhone),
+              const SizedBox(height: 12),
+              Text('Entrez votre code secret', style: NagawText.small()),
+              const SizedBox(height: 14),
+              AnimatedBuilder(
+                animation: _shake,
+                builder: (context, child) => Transform.translate(
+                  offset: Offset(10 * (1 - _shake.value) * math.sin(_shake.value * 6 * math.pi), 0),
+                  child: child,
+                ),
+                child: _checking
+                    ? const SizedBox(
+                        height: 22,
+                        width: 22,
+                        child: CircularProgressIndicator(strokeWidth: 3, color: NagawColors.indigo),
+                      )
+                    : _PinDots(filled: _pin.length, length: _pinLength),
+              ),
+              const SizedBox(height: 18),
+              _PinPad(onDigit: _press, onErase: _erase, enabled: !_checking),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Demandez au gérant, ou changez votre code sur le site Nagaw.')),
+                ),
+                style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+                child: Text('Code oublié ?', style: NagawText.smallStrong(color: NagawColors.indigo)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _SellerChip extends StatelessWidget {
-  const _SellerChip({required this.seller});
+class _PhoneStep extends StatefulWidget {
+  const _PhoneStep({super.key, required this.onPhone});
 
-  final Seller? seller;
+  final ValueChanged<String> onPhone;
+
+  @override
+  State<_PhoneStep> createState() => _PhoneStepState();
+}
+
+class _PhoneStepState extends State<_PhoneStep> {
+  final _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final phone = internationalPhone(_controller.text, countryCode: AppConfig.defaultCountryCode);
+    if (phone == null) {
+      setState(() => _error = 'Numéro de téléphone invalide');
+      return;
+    }
+    widget.onPhone(phone);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final s = seller;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
-      decoration: BoxDecoration(color: NagawColors.blanc, borderRadius: BorderRadius.circular(22)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CircleAvatar(
-            radius: 16,
-            backgroundColor: NagawColors.indigo,
-            child: Text(s?.initials ?? '', style: NagawText.smallStrong(color: NagawColors.blanc)),
+          Text('Votre numéro', style: NagawText.h2),
+          const SizedBox(height: 6),
+          Text('Celui de votre compte Nagaw. Il sera gardé sur ce téléphone.', style: NagawText.small()),
+          const SizedBox(height: 18),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: TextInputType.phone,
+            textInputAction: TextInputAction.next,
+            onSubmitted: (_) => _submit(),
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9 +]'))],
+            style: NagawText.display(22),
+            decoration: InputDecoration(
+              labelText: 'Numéro de téléphone',
+              hintText: '77 123 45 67',
+              prefixText: '+${AppConfig.defaultCountryCode} ',
+              errorText: _error,
+            ),
           ),
-          const SizedBox(width: 10),
-          Text(s?.firstName ?? '…', style: NagawText.bodyStrong()),
+          const SizedBox(height: 18),
+          ActionButton(
+            label: 'Continuer',
+            onPressed: _submit,
+            trailing: const NagawIcon(NagawGlyph.fleche, size: 20),
+          ),
         ],
       ),
+    );
+  }
+}
+
+class _PhoneChip extends StatelessWidget {
+  const _PhoneChip({required this.phone, required this.onChange});
+
+  final String phone;
+  final VoidCallback? onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          decoration: BoxDecoration(color: NagawColors.blanc, borderRadius: BorderRadius.circular(22)),
+          child: Text(
+            displayPhone(phone, countryCode: AppConfig.defaultCountryCode),
+            style: NagawText.bodyStrong(),
+          ),
+        ),
+        const SizedBox(width: 4),
+        TextButton(
+          onPressed: onChange,
+          style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+          child: Text('Changer', style: NagawText.smallStrong(color: NagawColors.indigo)),
+        ),
+      ],
     );
   }
 }

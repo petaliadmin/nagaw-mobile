@@ -8,6 +8,7 @@ import '../../core/theme/nagaw_colors.dart';
 import '../../core/theme/nagaw_theme.dart';
 import '../../domain/barcode.dart';
 import '../../domain/models.dart';
+import '../../domain/repositories.dart';
 import '../../ui/brand/nagaw_icons.dart';
 import '../../ui/widgets/buttons.dart';
 import 'new_product_sheet.dart';
@@ -56,6 +57,11 @@ class _SaleScreenState extends State<SaleScreen> {
         scope.cart.add(product);
         _code.clear();
       }
+    } on BusinessException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      debugPrint('Recherche du code $code : $e');
+      messenger.showSnackBar(const SnackBar(content: Text('Recherche impossible. Vérifiez la connexion.')));
     } finally {
       if (mounted) setState(() => _looking = false);
     }

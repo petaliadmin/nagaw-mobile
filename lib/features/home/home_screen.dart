@@ -9,6 +9,8 @@ import '../../domain/models.dart';
 import '../../ui/brand/motifs.dart';
 import '../../ui/brand/nagaw_icons.dart';
 import '../../ui/brand/nagaw_logo.dart';
+import '../../ui/widgets/buttons.dart';
+import '../auth/login_screen.dart';
 import '../sale/sale_screen.dart';
 
 /// Écran 2 — accueil : ventes du jour, une grosse action « Nouvelle vente ».
@@ -41,7 +43,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
     return _HomeData(
       summary: results[0] as DaySummary,
-      recent: results[1] as List<Sale>,
+      recent: results[1] as List<RecentSale>,
       lowStock: results[2] as int,
     );
   }
@@ -58,6 +60,41 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) await _refresh();
   }
 
+  Future<void> _account() async {
+    final scope = AppScope.of(context);
+    final seller = scope.session.seller;
+    final out = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: NagawColors.nuage,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(seller?.displayName ?? '', style: NagawText.h2),
+              const SizedBox(height: 4),
+              Text(seller?.shopName ?? '', style: NagawText.small()),
+              const SizedBox(height: 20),
+              ActionButton(
+                label: 'Se déconnecter',
+                color: NagawColors.nuit,
+                textColor: NagawColors.blanc,
+                onPressed: () => Navigator.of(context).pop(true),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (out != true || !mounted) return;
+    scope.session.signOut();
+    scope.cart.clear();
+    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const LoginScreen()));
+  }
+
   void _soon(String what) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$what : prochaine version.')));
 
@@ -71,13 +108,14 @@ class _HomeScreenState extends State<HomeScreen> {
           future: _data,
           builder: (context, snap) {
             final data = snap.data;
+            final failed = snap.hasError && snap.connectionState == ConnectionState.done;
             return RefreshIndicator(
               color: NagawColors.indigo,
               onRefresh: _refresh,
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
                 children: [
-                  FadeUp(child: _Header(seller: seller)),
+                  FadeUp(child: _Header(seller: seller, onAccount: _account)),
                   const SizedBox(height: 16),
                   FadeUp(
                     index: 1,
@@ -91,6 +129,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
+                  if (failed) ...[
+                    _LoadError(onRetry: _refresh),
+                    const SizedBox(height: 14),
+                  ],
                   FadeUp(index: 2, child: _TodayCard(summary: data?.summary)),
                   const SizedBox(height: 14),
                   FadeUp(
@@ -156,14 +198,15 @@ class _HomeData {
   const _HomeData({required this.summary, required this.recent, required this.lowStock});
 
   final DaySummary summary;
-  final List<Sale> recent;
+  final List<RecentSale> recent;
   final int lowStock;
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.seller});
+  const _Header({required this.seller, required this.onAccount});
 
   final Seller? seller;
+  final VoidCallback onAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -176,18 +219,24 @@ class _Header extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('nagaw', style: NagawText.display(21)),
-              // TODO(api): nom de la boutique depuis le profil.
-              Text('Ma boutique', style: NagawText.small()),
+              Text(seller?.shopName ?? '', style: NagawText.small(), maxLines: 1, overflow: TextOverflow.ellipsis),
             ],
           ),
         ),
         Semantics(
           button: true,
           label: 'Mon compte',
-          child: CircleAvatar(
-            radius: 22,
-            backgroundColor: NagawColors.nuit,
-            child: Text(seller?.initials ?? '', style: NagawText.smallStrong(color: NagawColors.blanc)),
+          excludeSemantics: true,
+          child: PressScale(
+            child: InkWell(
+              onTap: onAccount,
+              customBorder: const CircleBorder(),
+              child: CircleAvatar(
+                radius: 22,
+                backgroundColor: NagawColors.nuit,
+                child: Text(seller?.initials ?? '', style: NagawText.smallStrong(color: NagawColors.blanc)),
+              ),
+            ),
           ),
         ),
       ],
@@ -417,7 +466,7 @@ class _LowStockCard extends StatelessWidget {
 class _RecentSales extends StatelessWidget {
   const _RecentSales({required this.sales});
 
-  final List<Sale> sales;
+  final List<RecentSale> sales;
 
   static String _time(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
@@ -447,9 +496,9 @@ class _RecentSales extends StatelessWidget {
                 decoration: BoxDecoration(color: NagawColors.blanc, borderRadius: BorderRadius.circular(18)),
                 child: Row(
                   children: [
-                    DiamondDot(color: s.method == PaymentMethod.especes ? NagawColors.menthe : NagawColors.mangue),
+                    DiamondDot(color: s.isCash ? NagawColors.menthe : NagawColors.mangue),
                     const SizedBox(width: 12),
-                    Expanded(child: Text('${_time(s.createdAt)} · ${s.method.label}', style: NagawText.small())),
+                    Expanded(child: Text('${_time(s.occurredAt)} · ${s.methodLabel}', style: NagawText.small())),
                     Text(formatFcfa(s.total), style: NagawText.bodyStrong()),
                   ],
                 ),
@@ -526,6 +575,28 @@ class _NavItem extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _LoadError extends StatelessWidget {
+  const _LoadError({required this.onRetry});
+
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      decoration: const BoxDecoration(color: NagawColors.mangueTeinte, borderRadius: NagawRadius.tile),
+      child: Row(
+        children: [
+          const NagawIcon(NagawGlyph.alerte, size: 22, color: NagawColors.mangueEncre),
+          const SizedBox(width: 12),
+          Expanded(child: Text('Chiffres du jour indisponibles. Vérifiez la connexion.', style: NagawText.small(color: NagawColors.mangueEncre))),
+          TextButton(onPressed: onRetry, child: Text('Réessayer', style: NagawText.smallStrong(color: NagawColors.mangueEncre))),
+        ],
       ),
     );
   }
