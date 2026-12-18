@@ -53,8 +53,17 @@ Codes-barres de démo : `2000000000015` (riz), `2000000000022` (huile), `2000000
 
 ### APK
 
-Chaque push lance `.github/workflows/build-apk.yml` : analyse, tests, puis deux APK (`nagaw-api.apk`, `nagaw-demo.apk`)
-dans les artefacts du run GitHub Actions. Ils sont signés avec la clé de debug : pour des tests, pas pour le Play Store.
+Chaque push lance `.github/workflows/build-apk.yml` : analyse, tests, puis les APK dans les artefacts du run :
+
+| Fichier | Pour |
+|---|---|
+| `nagaw-api-arm64.apk` | Presque tous les téléphones Android récents (à essayer en premier) |
+| `nagaw-api-armv7.apk` | Téléphones anciens ou très bas de gamme, si le premier refuse de s'installer |
+| `nagaw-demo-*.apk` | Même chose en mode démo |
+
+Un APK par processeur (`--split-per-abi`) pèse 2 à 3 fois moins que l'APK universel : mieux pour une installation en 3G.
+Ils sont signés avec la clé de debug : pour des tests, pas pour le Play Store. Le code est obfusqué ; les symboles
+(artefact `nagaw-symbols-*`) servent à lire une erreur avec `flutter symbolize`.
 
 ### Réglages plateforme après `flutter create`
 
