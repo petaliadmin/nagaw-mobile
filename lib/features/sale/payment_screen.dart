@@ -11,6 +11,7 @@ import '../../domain/repositories.dart';
 import '../../ui/brand/motifs.dart';
 import '../../ui/brand/nagaw_icons.dart';
 import '../../ui/widgets/buttons.dart';
+import '../customers/credits_screen.dart';
 import 'receipt.dart';
 import 'success_screen.dart';
 
@@ -397,11 +398,11 @@ class _CreditPanelState extends State<_CreditPanel> {
       _message = null;
     });
     try {
-      final found = await AppScope.of(context).sales.searchCustomers(q);
+      final found = await AppScope.of(context).customers.search(q);
       if (!mounted) return;
       setState(() {
         _results = found;
-        _message = found.isEmpty ? 'Aucun client trouvé. Ajoutez-le sur le site Nagaw.' : null;
+        _message = found.isEmpty ? 'Aucun client trouvé.' : null;
       });
     } on BusinessException catch (e) {
       if (mounted) setState(() => _message = e.message);
@@ -477,6 +478,18 @@ class _CreditPanelState extends State<_CreditPanel> {
           Padding(
             padding: const EdgeInsets.only(top: 10, left: 4),
             child: Text(_message!, style: NagawText.small()),
+          ),
+        if (_message != null || _results.isEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () async {
+                final created = await showNewCustomerSheet(context);
+                if (created != null) widget.onSelected(created);
+              },
+              style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+              child: Text('+ Nouveau client', style: NagawText.smallStrong(color: NagawColors.indigo)),
+            ),
           ),
         for (final c in _results.take(5))
           Padding(

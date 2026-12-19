@@ -154,16 +154,6 @@ class Sale {
   int get change => method == PaymentMethod.especes && cashReceived != null ? cashReceived! - total : 0;
 }
 
-/// Ligne « Dernières ventes » de l'accueil.
-class RecentSale {
-  const RecentSale({required this.occurredAt, required this.total, required this.methodLabel, required this.isCash});
-
-  final DateTime occurredAt;
-  final int total;
-  final String methodLabel;
-  final bool isCash;
-}
-
 class DaySummary {
   const DaySummary({required this.total, required this.count, this.yesterdayTotal});
 

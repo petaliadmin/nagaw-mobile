@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -51,6 +52,30 @@ class ApiClient {
 
   Future<dynamic> post(String path, Object body) =>
       _send(() => _http.post(_uri(path), headers: _headers, body: jsonEncode(body)));
+
+  /// Fichier binaire (PDF…). Les erreurs restent au format JSON de l'API.
+  Future<Uint8List> getBytes(String path) async {
+    final http.Response res;
+    try {
+      res = await _http
+          .get(_uri(path), headers: {..._headers, HttpHeaders.acceptHeader: '*/*'})
+          .timeout(const Duration(seconds: 45));
+    } on TimeoutException {
+      throw const ApiException(status: 0, code: 'NETWORK', message: 'Le serveur ne répond pas. Vérifiez la connexion.');
+    } on SocketException {
+      throw const ApiException(status: 0, code: 'NETWORK', message: 'Pas de connexion internet.');
+    } on http.ClientException catch (e) {
+      throw ApiException(status: 0, code: 'NETWORK', message: 'Connexion impossible (${e.message}).');
+    }
+    if (res.statusCode >= 200 && res.statusCode < 300) return res.bodyBytes;
+    final json = _tryDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
+    final error = json is Map<String, dynamic> ? json['error'] : null;
+    throw ApiException(
+      status: res.statusCode,
+      code: error is Map<String, dynamic> ? (error['code'] as String? ?? 'HTTP_${res.statusCode}') : 'HTTP_${res.statusCode}',
+      message: error is Map<String, dynamic> ? (error['message'] as String? ?? 'Erreur ${res.statusCode}') : 'Erreur du serveur (${res.statusCode}).',
+    );
+  }
 
   Future<dynamic> _send(Future<http.Response> Function() call) async {
     final http.Response res;

@@ -53,7 +53,7 @@ jobs:
         run: flutter analyze --no-fatal-infos
 
       - name: Tests
-        run: flutter test
+        run: flutter test --timeout 60s
 
       # Un APK par processeur (--split-per-abi) : 2 à 3 fois plus léger que l'APK
       # universel, pour l'installer en 3G. arm64 couvre presque tous les

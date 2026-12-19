@@ -22,6 +22,9 @@ dependencies:
   http: ^1.2.2
   # Numéro de téléphone mémorisé sur l'appareil (jamais le code ni les jetons).
   shared_preferences: ^2.3.2
+  # Factures PDF : fichier temporaire puis partage (WhatsApp, e-mail…).
+  path_provider: ^2.1.4
+  share_plus: ^11.0.0
 
 dev_dependencies:
   flutter_test:
