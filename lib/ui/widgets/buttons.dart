@@ -62,7 +62,14 @@ class ActionButton extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (leading != null) ...[leading!, const SizedBox(width: 10)],
-                            Text(label, style: NagawText.button(color: textColor)),
+                            Flexible(
+                              child: Text(
+                                label,
+                                style: NagawText.button(color: textColor),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                             if (trailing != null) ...[const SizedBox(width: 10), trailing!],
                           ],
                         ),

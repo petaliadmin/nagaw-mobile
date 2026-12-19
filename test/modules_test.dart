@@ -140,7 +140,7 @@ void main() {
     await tester.tap(find.text('Annuler la vente'));
     await advance(tester);
     await tester.enterText(find.byType(TextFormField), 'Erreur de saisie');
-    await tester.tap(find.widgetWithText(Material, 'Annuler la vente').last);
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Annuler la vente')));
     await advance(tester, 1200);
 
     expect(find.text('Vente annulée : Erreur de saisie'), findsOneWidget);
