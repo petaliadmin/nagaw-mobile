@@ -31,7 +31,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
     if (_detail == null) _reload();
   }
 
-  void _reload() => setState(() => _detail = AppScope.of(context).customers.detail(widget.customerId));
+  void _reload() => setState(() {
+      _detail = AppScope.of(context).customers.detail(widget.customerId);
+    });
 
   Future<void> _repay(CustomerDetail d) async {
     final updated = await showFormSheet<CustomerDetail>(
@@ -43,7 +45,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Remboursement enregistré. Reste dû : ${formatFcfa(updated.customer.balance)}.')),
       );
-      setState(() => _detail = Future.value(updated));
+      setState(() {
+      _detail = Future.value(updated);
+    });
     }
   }
 

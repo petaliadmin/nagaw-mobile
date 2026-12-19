@@ -29,7 +29,9 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     if (_list == null) _reload();
   }
 
-  void _reload() => setState(() => _list = AppScope.of(context).invoices.list());
+  void _reload() => setState(() {
+      _list = AppScope.of(context).invoices.list();
+    });
 
   Future<void> _share(InvoiceItem invoice) async {
     final messenger = ScaffoldMessenger.of(context);

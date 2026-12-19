@@ -35,7 +35,9 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
     if (_detail == null) _reload();
   }
 
-  void _reload() => setState(() => _detail = AppScope.of(context).sales.detail(widget.saleId));
+  void _reload() => setState(() {
+      _detail = AppScope.of(context).sales.detail(widget.saleId);
+    });
 
   Future<void> _cancel(SaleDetail sale) async {
     final reason = await askReason(
@@ -50,7 +52,9 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
     try {
       final updated = await AppScope.of(context).sales.cancel(sale.id, reason);
       if (!mounted) return;
-      setState(() => _detail = Future.value(updated));
+      setState(() {
+      _detail = Future.value(updated);
+    });
       messenger.showSnackBar(const SnackBar(content: Text('Vente annulée. Les articles sont revenus en stock.')));
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(errorMessage(e))));

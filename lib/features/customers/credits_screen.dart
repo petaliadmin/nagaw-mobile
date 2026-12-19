@@ -37,7 +37,9 @@ class _CreditsScreenState extends State<CreditsScreen> {
     super.dispose();
   }
 
-  void _reload() => setState(() => _owing = AppScope.of(context).customers.owing());
+  void _reload() => setState(() {
+      _owing = AppScope.of(context).customers.owing();
+    });
 
   Future<void> _find() async {
     final q = _search.text.trim();

@@ -160,7 +160,9 @@ class _MyReportState extends State<_MyReport> {
     if (_stats == null) _reload();
   }
 
-  void _reload() => setState(() => _stats = AppScope.of(context).sales.myStats());
+  void _reload() => setState(() {
+      _stats = AppScope.of(context).sales.myStats();
+    });
 
   @override
   Widget build(BuildContext context) {
